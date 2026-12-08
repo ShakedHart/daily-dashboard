@@ -104,6 +104,7 @@
     .badge.live { background: rgba(34, 197, 94, 0.14); color: #86efac; border-color: rgba(34, 197, 94, 0.4); }
     .badge.delayed { background: rgba(245, 158, 11, 0.14); color: #fcd34d; border-color: rgba(245, 158, 11, 0.4); }
     .badge.err { background: rgba(239, 68, 68, 0.14); color: #fca5a5; border-color: rgba(239, 68, 68, 0.4); }
+    .badge.tr { background: rgba(56, 189, 248, 0.12); color: #7dd3fc; border-color: rgba(56, 189, 248, 0.35); }
 
     .up { color: var(--green); }
     .down { color: var(--red); }
@@ -116,6 +117,19 @@
       background: var(--panel); border: 1px solid var(--border); border-radius: 13px; padding: 10px 12px;
     }
     .macro-val { font-size: 1.18rem; font-weight: 800; margin-top: 2px; direction: ltr; text-align: right; }
+
+    /* Standings & Player Stats Banner inside Sports Cards */
+    .standing-box {
+      background: linear-gradient(135deg, rgba(14, 165, 233, 0.12), rgba(37, 99, 235, 0.08));
+      border: 1px solid rgba(56, 189, 248, 0.32);
+      border-radius: 11px; padding: 9px 12px; margin-bottom: 10px;
+      font-size: 0.84rem; display: flex; flex-direction: column; gap: 4px;
+    }
+    .standing-main { font-weight: 700; color: #e0f2fe; }
+    .avdija-line {
+      margin-top: 4px; padding-top: 6px; border-top: 1px dashed rgba(56, 189, 248, 0.3);
+      color: #fde68a; font-weight: 700; font-size: 0.83rem;
+    }
 
     /* Fear & Greed */
     .fg-layout { display: grid; grid-template-columns: 270px 1fr; gap: 18px; align-items: center; }
@@ -146,11 +160,11 @@
     .news-list { list-style: none; display: flex; flex-direction: column; gap: 8px; }
     .news-item {
       padding: 9px 11px; border-radius: 10px; background: var(--panel-2); border: 1px solid rgba(37, 50, 74, 0.85);
-      display: flex; flex-direction: column; gap: 3px;
+      display: flex; flex-direction: column; gap: 4px;
     }
     .news-item a { color: var(--text); font-weight: 600; font-size: 0.88rem; }
     .news-item a:hover { color: var(--accent); }
-    .news-meta { display: flex; justify-content: space-between; font-size: 0.74rem; color: var(--muted); gap: 8px; }
+    .news-meta { display: flex; justify-content: space-between; align-items: center; font-size: 0.74rem; color: var(--muted); gap: 8px; flex-wrap: wrap; }
 
     /* YouTube Highlights */
     .yt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; margin-top: 10px; }
@@ -178,7 +192,7 @@
     <div class="header-inner">
       <div class="brand">
         <h1>מרכז הבקרה היומי</h1>
-        <span class="live-pill"><span class="live-dot"></span>GitHub Pages + Actions</span>
+        <span class="live-pill"><span class="live-dot"></span>עברית משולבת + טבלאות חיות</span>
         <span id="lastUpdated" class="muted">טוען נתונים...</span>
       </div>
       <div class="controls">
@@ -191,7 +205,7 @@
   <nav class="filters">
     <button class="filter-btn active" data-view="all" onclick="setView('all')">הכול במסך אחד</button>
     <button class="filter-btn" data-view="markets" onclick="setView('markets')">שוק ההון ומאקרו</button>
-    <button class="filter-btn" data-view="sports" onclick="setView('sports')">ספורט ותקצירים</button>
+    <button class="filter-btn" data-view="sports" onclick="setView('sports')">ספורט, טבלאות ותקצירים</button>
     <button class="filter-btn" data-view="music" onclick="setView('music')">מוזיקה</button>
     <button class="filter-btn" data-view="diag" onclick="setView('diag')">סטטוס מקורות</button>
   </nav>
@@ -227,7 +241,7 @@
       <div id="marketsGrid" class="grid-4"></div>
 
       <div class="section-title">
-        <span>כותרות מאקרו ושוק ההון (עד 5 כתבות לכל נכס)</span>
+        <span>כותרות מאקרו ושוק ההון (ישראל + עולם מתורגם לעברית)</span>
       </div>
       <div id="marketsNewsGrid" class="grid-3"></div>
     </section>
@@ -235,7 +249,7 @@
     <!-- SPORTS -->
     <section id="block-sports" class="block">
       <div class="section-title">
-        <span>ספורט — כדורגל (7) וכדורסל (3) · חדשות ותקצירי יוטיוב</span>
+        <span>ספורט — טבלאות, מאזנים, אבדיה, חדשות ותקצירי יוטיוב</span>
         <div class="sub-tabs">
           <button class="sub-tab active" data-sfilter="all" onclick="filterSports('all')">הכול (10)</button>
           <button class="sub-tab" data-sfilter="football" onclick="filterSports('football')">כדורגל (7)</button>
@@ -248,7 +262,7 @@
     <!-- MUSIC -->
     <section id="block-music" class="block">
       <div class="section-title">
-        <span>מוזיקה — אדל, לנה דל ריי ובילי אייליש</span>
+        <span>מוזיקה — אדל, לנה דל ריי ובילי אייליש (בעברית)</span>
       </div>
       <div id="musicGrid" class="grid-3"></div>
     </section>
@@ -274,7 +288,6 @@
       favs: new Set(JSON.parse(localStorage.getItem('gh_dash_favs') || '[]')),
     };
 
-    // Auto-detect GitHub repo URL when hosted on <user>.github.io/<repo>/
     (function setupActionsUrl() {
       const host = window.location.hostname;
       if (host.endsWith('.github.io')) {
@@ -342,15 +355,18 @@
       </svg>`;
     }
 
-    function newsListHtml(items, error) {
+    function newsListHtml(items) {
       if (!items || !items.length) {
-        return `<div class="muted">${error ? `שגיאה (${esc(error)})` : 'אין כתבות חדשות בטווח הזמן'}</div>`;
+        return `<div class="muted">אין כתבות חדשות בטווח הזמן</div>`;
       }
       return `<ul class="news-list">${items.map(it => `
         <li class="news-item">
           <a href="${esc(it.link)}" target="_blank" rel="noopener">${esc(it.title)}</a>
           <div class="news-meta">
-            <span>${esc(it.source)}</span>
+            <span>
+              ${esc(it.source)}
+              ${it.translated ? `<span class="badge tr" style="margin-right:4px;">מתורגם</span>` : `<span class="badge live" style="margin-right:4px;">ישראל</span>`}
+            </span>
             <span>${esc(fmtRel(it.published_iso))}</span>
           </div>
         </li>
@@ -472,16 +488,17 @@
             <div class="card-title">${esc(t.title)}</div>
             <span class="badge">${t.ok ? `${t.items.length} כתבות` : 'ריק'}</span>
           </div>
-          ${newsListHtml(t.items, t.error)}
+          ${newsListHtml(t.items)}
         </div>
       `).join('');
     }
 
-    function renderSports(news, highlights) {
+    function renderSports(news, highlights, standings) {
       const fb = news?.football?.topics || [];
       const bb = news?.basketball?.topics || [];
       const hlMap = {};
       (highlights?.channels || []).forEach(c => { hlMap[c.key] = c; });
+      const stMap = standings || {};
 
       const combined = [
         ...fb.map(t => ({ ...t, sport: 'football' })),
@@ -491,7 +508,19 @@
 
       document.getElementById('sportsGrid').innerHTML = combined.map(t => {
         const yt = hlMap[t.key];
+        const st = stMap[t.key];
         const isFav = STATE.favs.has(t.key);
+
+        let standingHtml = '';
+        if (st && (st.summary || st.player_stats)) {
+          standingHtml = `
+            <div class="standing-box">
+              ${st.summary ? `<div class="standing-main">🏆 ${esc(st.league)}: ${esc(st.summary)}</div>` : ''}
+              ${st.player_stats?.line ? `<div class="avdija-line">🏀 ${esc(st.player_stats.line)}</div>` : ''}
+            </div>
+          `;
+        }
+
         const ytHtml = yt?.videos?.length
           ? `<div class="yt-grid">${yt.videos.slice(0, 2).map(v => `
               <a class="yt-card" href="${esc(v.link)}" target="_blank" rel="noopener">
@@ -516,7 +545,8 @@
                 <button class="star-btn ${isFav ? 'fav' : ''}" onclick="toggleFav('${esc(t.key)}')">${isFav ? '★' : '☆'}</button>
               </div>
             </div>
-            <div style="margin-bottom:10px;">${newsListHtml(t.items, t.error)}</div>
+            ${standingHtml}
+            <div style="margin-bottom:10px;">${newsListHtml(t.items)}</div>
             <div class="muted" style="font-weight:700;">סרטונים ותקצירים אחרונים:</div>
             ${ytHtml}
           </div>
@@ -527,7 +557,7 @@
     function filterSports(s) {
       STATE.sportFilter = s;
       document.querySelectorAll('[data-sfilter]').forEach(b => b.classList.toggle('active', b.dataset.sfilter === s));
-      if (STATE.data) renderSports(STATE.data.news, STATE.data.highlights);
+      if (STATE.data) renderSports(STATE.data.news, STATE.data.highlights, STATE.data.standings);
     }
 
     function renderMusic(musicNews) {
@@ -536,22 +566,24 @@
         <div class="card">
           <div class="card-header">
             <div class="card-title">${esc(t.title)}</div>
-            <span class="badge">חלון ${esc(t.window)}</span>
+            <span class="badge">${t.ok ? `${t.items.length} כתבות` : 'ריק'}</span>
           </div>
-          ${newsListHtml(t.items, t.error)}
+          ${newsListHtml(t.items)}
         </div>
       `).join('');
     }
 
     function renderDiagnostics(d) {
+      const stCount = Object.keys(d.standings || {}).length;
       const rows = [
         { name: 'עדכון ענן אחרון (GitHub Actions)', ok: Boolean(d.generated_at), detail: `${fmtClock(d.generated_at)} (${fmtRel(d.generated_at)})` },
         { name: 'CNN Fear & Greed', ok: d.fear_greed?.ok, detail: d.fear_greed?.ok ? `ציון ${d.fear_greed.score} (${d.fear_greed.rating_he})` : (d.fear_greed?.error || 'שגיאה') },
-        { name: 'שווקים ומאקרו', ok: d.markets?.ok, detail: `${d.markets.assets.filter(a=>a.ok).length}/${d.markets.assets.length} נכסים · Finnhub Secret: ${d.markets.finnhub_enabled ? 'פעיל' : 'לא מוגדר (Yahoo/StockAnalysis)'}` },
-        { name: 'חדשות שוק ההון (Google News RSS)', ok: d.news?.markets?.ok, detail: `${d.news.markets.topics.filter(t=>t.ok).length}/${d.news.markets.topics.length} נושאים` },
-        { name: 'חדשות ספורט (Google News RSS)', ok: d.news?.football?.ok && d.news?.basketball?.ok, detail: `${(d.news.football.topics.filter(t=>t.ok).length + d.news.basketball.topics.filter(t=>t.ok).length)}/10 קבוצות` },
+        { name: 'שווקים ומאקרו', ok: d.markets?.ok, detail: `${d.markets.assets.filter(a=>a.ok).length}/${d.markets.assets.length} נכסים · Finnhub: ${d.markets.finnhub_enabled ? 'פעיל' : 'Yahoo/StockAnalysis'}` },
+        { name: 'טבלאות ספורט וממוצעי אבדיה (ESPN + EuroLeague)', ok: stCount > 0, detail: `${stCount}/10 קבוצות עם נתוני טבלה` },
+        { name: 'חדשות שוק ההון (ישראל + עולם מתורגם)', ok: d.news?.markets?.ok, detail: `${d.news.markets.topics.filter(t=>t.ok).length}/${d.news.markets.topics.length} נושאים` },
+        { name: 'חדשות ספורט (ישראל + עולם מתורגם)', ok: d.news?.football?.ok && d.news?.basketball?.ok, detail: `${(d.news.football.topics.filter(t=>t.ok).length + d.news.basketball.topics.filter(t=>t.ok).length)}/10 קבוצות` },
         { name: 'תקצירי ספורט (YouTube Official RSS)', ok: d.highlights?.ok, detail: `${d.highlights.channels.filter(c=>c.ok).length}/${d.highlights.channels.length} ערוצים` },
-        { name: 'חדשות מוזיקה (Google News RSS)', ok: d.news?.music?.ok, detail: `${d.news.music.topics.filter(t=>t.ok).length}/${d.news.music.topics.length} אמניות` },
+        { name: 'חדשות מוזיקה (ישראל + עולם מתורגם)', ok: d.news?.music?.ok, detail: `${d.news.music.topics.filter(t=>t.ok).length}/${d.news.music.topics.length} אמניות` },
       ];
       document.getElementById('diagnosticsBox').innerHTML = rows.map(r => `
         <div class="news-item" style="flex-direction:row; justify-content:space-between; align-items:center;">
@@ -568,7 +600,7 @@
       renderFearGreed(d.fear_greed);
       renderMarkets(d.markets);
       renderMarketNews(d.news?.markets);
-      renderSports(d.news, d.highlights);
+      renderSports(d.news, d.highlights, d.standings);
       renderMusic(d.news?.music);
       renderDiagnostics(d);
     }
@@ -583,7 +615,7 @@
         renderAll();
       } catch (e) {
         errEl.style.display = 'block';
-        errEl.textContent = `עדיין לא נטען קובץ data.json (${e.message}). אם זו ההעלאה הראשונה ל-GitHub, הפעל פעם אחת את ה-Workflow בלשונית Actions והמתן כדקה.`;
+        errEl.textContent = `עדיין לא נטען קובץ data.json (${e.message}).`;
       }
     }
 
