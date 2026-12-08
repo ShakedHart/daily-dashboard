@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>מרכז הבקרה היומי — מסך אחד להכול</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --panel: #121826;
+      --panel-2: #172033;
+      --border: #25324a;
+      --text: #edf2f7;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --green: #22c55e;
+      --red: #ef4444;
+      --amber: #f59e0b;
+      --yt: #ff2b2b;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      min-height: 100vh;
+    }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    header {
+      position: sticky; top: 0; z-index: 50;
+      background: rgba(11, 15, 23, 0.94);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 20px;
+    }
+    .header-inner {
+      max-width: 1480px; margin: 0 auto;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+    }
+    .brand { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .brand h1 { font-size: 1.25rem; font-weight: 800; letter-spacing: -0.2px; }
+    .live-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      background: rgba(56, 189, 248, 0.14); border: 1px solid rgba(56, 189, 248, 0.35);
+      color: #7dd3fc; padding: 3px 10px; border-radius: 999px; font-size: 0.78rem; font-weight: 700;
+    }
+    .live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); }
+
+    .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    button, .btn-link {
+      cursor: pointer; border: 1px solid var(--border); background: var(--panel-2); color: var(--text);
+      padding: 7px 13px; border-radius: 10px; font-size: 0.84rem; font-weight: 600; transition: 0.15s;
+      display: inline-flex; align-items: center; gap: 6px; text-decoration: none;
+    }
+    button:hover, .btn-link:hover { border-color: var(--accent); background: #1e293b; text-decoration: none; }
+    button.primary, .btn-link.primary { background: #0284c7; border-color: #38bdf8; color: #fff; }
+    button.primary:hover, .btn-link.primary:hover { background: #0369a1; }
+
+    nav.filters {
+      max-width: 1480px; margin: 14px auto 0; padding: 0 20px;
+      display: flex; gap: 8px; flex-wrap: wrap; align-items: center;
+    }
+    .filter-btn {
+      background: var(--panel); border: 1px solid var(--border); color: var(--muted);
+      padding: 8px 16px; border-radius: 12px; font-weight: 700; font-size: 0.9rem;
+    }
+    .filter-btn.active {
+      background: linear-gradient(135deg, #0ea5e9, #2563eb);
+      color: #fff; border-color: transparent;
+    }
+
+    main { max-width: 1480px; margin: 16px auto 70px; padding: 0 20px; }
+    .block { margin-bottom: 30px; }
+    .block.hidden { display: none; }
+
+    .section-title {
+      font-size: 1.18rem; font-weight: 800; margin: 22px 0 12px;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+      border-right: 4px solid var(--accent); padding-right: 10px;
+    }
+    .sub-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+    .sub-tab { padding: 5px 12px; border-radius: 999px; font-size: 0.8rem; }
+    .sub-tab.active { background: var(--accent); color: #0b0f17; border-color: var(--accent); }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 16px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 14px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(auto-fill, minmax(235px, 1fr)); gap: 12px; }
+    @media (max-width: 500px) { .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 15px; padding: 16px;
+    }
+    .card-header {
+      display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 10px;
+    }
+    .card-title { font-size: 1rem; font-weight: 700; }
+    .badge {
+      display: inline-block; font-size: 0.72rem; padding: 2px 8px; border-radius: 999px;
+      background: #1e293b; color: var(--muted); border: 1px solid var(--border); white-space: nowrap;
+    }
+    .badge.live { background: rgba(34, 197, 94, 0.14); color: #86efac; border-color: rgba(34, 197, 94, 0.4); }
+    .badge.delayed { background: rgba(245, 158, 11, 0.14); color: #fcd34d; border-color: rgba(245, 158, 11, 0.4); }
+    .badge.err { background: rgba(239, 68, 68, 0.14); color: #fca5a5; border-color: rgba(239, 68, 68, 0.4); }
+
+    .up { color: var(--green); }
+    .down { color: var(--red); }
+    .muted { color: var(--muted); font-size: 0.83rem; }
+
+    .macro-strip {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: 10px; margin-bottom: 16px;
+    }
+    .macro-box {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 13px; padding: 10px 12px;
+    }
+    .macro-val { font-size: 1.18rem; font-weight: 800; margin-top: 2px; direction: ltr; text-align: right; }
+
+    /* Fear & Greed */
+    .fg-layout { display: grid; grid-template-columns: 270px 1fr; gap: 18px; align-items: center; }
+    @media (max-width: 820px) { .fg-layout { grid-template-columns: 1fr; } }
+    .fg-score-big { font-size: 2.7rem; font-weight: 900; line-height: 1; }
+    .fg-bar {
+      height: 12px; border-radius: 999px;
+      background: linear-gradient(90deg, #ef4444 0%, #f59e0b 35%, #eab308 50%, #84cc16 70%, #22c55e 100%);
+      position: relative; margin: 12px 0;
+    }
+    .fg-marker {
+      position: absolute; top: -5px; width: 22px; height: 22px; border-radius: 50%;
+      background: #fff; border: 3px solid #0b0f17; transform: translateX(-50%); box-shadow: 0 0 10px rgba(0,0,0,0.6);
+    }
+    .fg-comps { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 10px; }
+    .fg-comp { background: var(--panel-2); padding: 7px 9px; border-radius: 9px; border: 1px solid var(--border); font-size: 0.8rem; }
+    .sub-ind-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)); gap: 8px; margin-top: 10px; }
+    .sub-ind { background: var(--panel-2); border: 1px solid var(--border); border-radius: 9px; padding: 7px 10px; display: flex; justify-content: space-between; gap: 8px; font-size: 0.8rem; }
+
+    /* Asset Card */
+    .asset-price { font-size: 1.42rem; font-weight: 800; direction: ltr; text-align: right; }
+    .asset-meta { display: flex; justify-content: space-between; font-size: 0.75rem; color: var(--muted); margin-top: 5px; gap: 6px; flex-wrap: wrap; }
+    .sparkline { width: 100%; height: 38px; margin-top: 6px; }
+    .star-btn { background: transparent; border: none; padding: 2px 5px; font-size: 1.05rem; color: var(--muted); }
+    .star-btn.fav { color: #facc15; }
+
+    /* News */
+    .news-list { list-style: none; display: flex; flex-direction: column; gap: 8px; }
+    .news-item {
+      padding: 9px 11px; border-radius: 10px; background: var(--panel-2); border: 1px solid rgba(37, 50, 74, 0.85);
+      display: flex; flex-direction: column; gap: 3px;
+    }
+    .news-item a { color: var(--text); font-weight: 600; font-size: 0.88rem; }
+    .news-item a:hover { color: var(--accent); }
+    .news-meta { display: flex; justify-content: space-between; font-size: 0.74rem; color: var(--muted); gap: 8px; }
+
+    /* YouTube Highlights */
+    .yt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; margin-top: 10px; }
+    .yt-card {
+      background: var(--panel-2); border: 1px solid var(--border); border-radius: 11px; overflow: hidden;
+      display: flex; flex-direction: column; transition: transform 0.15s;
+    }
+    .yt-card:hover { transform: translateY(-2px); border-color: var(--yt); text-decoration: none; }
+    .yt-thumb { width: 100%; aspect-ratio: 16/9; object-fit: cover; background: #000; display: block; }
+    .yt-body { padding: 9px; display: flex; flex-direction: column; gap: 4px; }
+    .yt-title { font-size: 0.82rem; font-weight: 600; color: var(--text); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .yt-btn {
+      display: inline-flex; align-items: center; gap: 5px;
+      background: rgba(255, 43, 43, 0.14); border: 1px solid rgba(255, 43, 43, 0.45);
+      color: #fca5a5; padding: 3px 9px; border-radius: 8px; font-size: 0.76rem; font-weight: 700;
+    }
+    .error-box {
+      background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.4);
+      color: #fca5a5; padding: 12px 14px; border-radius: 12px; font-size: 0.86rem;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <div class="brand">
+        <h1>מרכז הבקרה היומי</h1>
+        <span class="live-pill"><span class="live-dot"></span>GitHub Pages + Actions</span>
+        <span id="lastUpdated" class="muted">טוען נתונים...</span>
+      </div>
+      <div class="controls">
+        <button class="primary" onclick="loadData()">רענן תצוגה</button>
+        <a id="actionsLink" class="btn-link" href="https://github.com" target="_blank" rel="noopener">הפעל עדכון ענן (Actions)</a>
+      </div>
+    </div>
+  </header>
+
+  <nav class="filters">
+    <button class="filter-btn active" data-view="all" onclick="setView('all')">הכול במסך אחד</button>
+    <button class="filter-btn" data-view="markets" onclick="setView('markets')">שוק ההון ומאקרו</button>
+    <button class="filter-btn" data-view="sports" onclick="setView('sports')">ספורט ותקצירים</button>
+    <button class="filter-btn" data-view="music" onclick="setView('music')">מוזיקה</button>
+    <button class="filter-btn" data-view="diag" onclick="setView('diag')">סטטוס מקורות</button>
+  </nav>
+
+  <main>
+    <div id="fatalError" class="error-box" style="display:none; margin-bottom:16px;"></div>
+
+    <!-- MARKETS & MACRO -->
+    <section id="block-markets" class="block">
+      <div id="macroStrip" class="macro-strip"></div>
+
+      <div class="card" style="margin-bottom:16px;">
+        <div class="card-header">
+          <div>
+            <div class="card-title">מדד CNN Fear &amp; Greed</div>
+            <div id="fgMeta" class="muted">טוען...</div>
+          </div>
+          <span id="fgBadge" class="badge">טוען...</span>
+        </div>
+        <div id="fgContent" class="muted">טוען נתוני CNN...</div>
+      </div>
+
+      <div class="section-title">
+        <span>שוק ההון — 11 נכסי הליבה שלך (כולל ANET)</span>
+        <div class="sub-tabs">
+          <button class="sub-tab active" data-mfilter="all" onclick="filterMarkets('all')">הכול (11)</button>
+          <button class="sub-tab" data-mfilter="stock" onclick="filterMarkets('stock')">מניות (7)</button>
+          <button class="sub-tab" data-mfilter="index" onclick="filterMarkets('index')">מדדים (2)</button>
+          <button class="sub-tab" data-mfilter="commodity" onclick="filterMarkets('commodity')">זהב</button>
+          <button class="sub-tab" data-mfilter="crypto" onclick="filterMarkets('crypto')">ביטקוין</button>
+        </div>
+      </div>
+      <div id="marketsGrid" class="grid-4"></div>
+
+      <div class="section-title">
+        <span>כותרות מאקרו ושוק ההון (עד 5 כתבות לכל נכס)</span>
+      </div>
+      <div id="marketsNewsGrid" class="grid-3"></div>
+    </section>
+
+    <!-- SPORTS -->
+    <section id="block-sports" class="block">
+      <div class="section-title">
+        <span>ספורט — כדורגל (7) וכדורסל (3) · חדשות ותקצירי יוטיוב</span>
+        <div class="sub-tabs">
+          <button class="sub-tab active" data-sfilter="all" onclick="filterSports('all')">הכול (10)</button>
+          <button class="sub-tab" data-sfilter="football" onclick="filterSports('football')">כדורגל (7)</button>
+          <button class="sub-tab" data-sfilter="basketball" onclick="filterSports('basketball')">כדורסל (3)</button>
+        </div>
+      </div>
+      <div id="sportsGrid" class="grid-2"></div>
+    </section>
+
+    <!-- MUSIC -->
+    <section id="block-music" class="block">
+      <div class="section-title">
+        <span>מוזיקה — אדל, לנה דל ריי ובילי אייליש</span>
+      </div>
+      <div id="musicGrid" class="grid-3"></div>
+    </section>
+
+    <!-- DIAGNOSTICS -->
+    <section id="block-diag" class="block hidden">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">דיאגנוסטיקת עדכון הענן האחרון</div>
+          <span class="badge">שקיפות מלאה</span>
+        </div>
+        <div id="diagnosticsBox" class="news-list"></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const STATE = {
+      data: null,
+      view: 'all',
+      marketFilter: 'all',
+      sportFilter: 'all',
+      favs: new Set(JSON.parse(localStorage.getItem('gh_dash_favs') || '[]')),
+    };
+
+    // Auto-detect GitHub repo URL when hosted on <user>.github.io/<repo>/
+    (function setupActionsUrl() {
+      const host = window.location.hostname;
+      if (host.endsWith('.github.io')) {
+        const user = host.split('.')[0];
+        const parts = window.location.pathname.split('/').filter(Boolean);
+        const repo = parts[0] || `${user}.github.io`;
+        document.getElementById('actionsLink').href = `https://github.com/${user}/${repo}/actions`;
+      }
+    })();
+
+    function esc(s) {
+      return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    }
+    function fmtNum(n) {
+      if (n === null || n === undefined || isNaN(n)) return '—';
+      return Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+    function fmtClock(iso) {
+      if (!iso) return '';
+      const d = new Date(iso);
+      if (isNaN(d.getTime())) return '';
+      return d.toLocaleString('he-IL', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' });
+    }
+    function fmtRel(iso) {
+      if (!iso) return '';
+      const d = new Date(iso);
+      if (isNaN(d.getTime())) return '';
+      const mins = Math.round((Date.now() - d.getTime()) / 60000);
+      if (mins < 1) return 'עכשיו';
+      if (mins < 60) return `לפני ${mins} דק׳`;
+      const hrs = Math.round(mins / 60);
+      if (hrs < 24) return `לפני ${hrs} שע׳`;
+      const days = Math.round(hrs / 24);
+      return days <= 14 ? `לפני ${days} ימים` : d.toLocaleDateString('he-IL');
+    }
+
+    function setView(v) {
+      STATE.view = v;
+      document.querySelectorAll('.filter-btn').forEach(b => b.classList.toggle('active', b.dataset.view === v));
+      ['markets', 'sports', 'music', 'diag'].forEach(sec => {
+        const el = document.getElementById(`block-${sec}`);
+        if (v === 'all') el.classList.toggle('hidden', sec === 'diag');
+        else el.classList.toggle('hidden', sec !== v);
+      });
+    }
+
+    function toggleFav(id) {
+      if (STATE.favs.has(id)) STATE.favs.delete(id); else STATE.favs.add(id);
+      localStorage.setItem('gh_dash_favs', JSON.stringify([...STATE.favs]));
+      renderAll();
+    }
+
+    function sparkSvg(points, isUp) {
+      if (!points || points.length < 2) return '';
+      const min = Math.min(...points), max = Math.max(...points);
+      const range = (max - min) || 1;
+      const w = 220, h = 36;
+      const coords = points.map((v, i) => {
+        const x = (i / (points.length - 1)) * w;
+        const y = h - ((v - min) / range) * (h - 6) - 3;
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      }).join(' ');
+      return `<svg class="sparkline" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
+        <polyline fill="none" stroke="${isUp ? '#22c55e' : '#ef4444'}" stroke-width="2" points="${coords}" />
+      </svg>`;
+    }
+
+    function newsListHtml(items, error) {
+      if (!items || !items.length) {
+        return `<div class="muted">${error ? `שגיאה (${esc(error)})` : 'אין כתבות חדשות בטווח הזמן'}</div>`;
+      }
+      return `<ul class="news-list">${items.map(it => `
+        <li class="news-item">
+          <a href="${esc(it.link)}" target="_blank" rel="noopener">${esc(it.title)}</a>
+          <div class="news-meta">
+            <span>${esc(it.source)}</span>
+            <span>${esc(fmtRel(it.published_iso))}</span>
+          </div>
+        </li>
+      `).join('')}</ul>`;
+    }
+
+    function renderFearGreed(d) {
+      const el = document.getElementById('fgContent');
+      const meta = document.getElementById('fgMeta');
+      const badge = document.getElementById('fgBadge');
+      if (!d || !d.ok) {
+        badge.className = 'badge err'; badge.textContent = 'לא זמין';
+        meta.textContent = `בדיקה אחרונה: ${fmtClock(d?.fetched_at)}`;
+        el.innerHTML = `<div class="error-box">CNN לא החזיר נתון בריצה האחרונה (${esc(d?.error || 'שגיאה')}). <a href="https://edition.cnn.com/markets/fear-and-greed" target="_blank" rel="noopener">פתח ישירות ב-CNN</a></div>`;
+        return;
+      }
+      badge.className = 'badge live';
+      badge.textContent = `CNN · ${fmtClock(d.timestamp || d.fetched_at)}`;
+      meta.innerHTML = `מקור ישיר: <a href="${esc(d.source_url)}" target="_blank" rel="noopener">CNN Business</a> · נמשך בענן ב-${fmtClock(d.fetched_at)}`;
+      const score = Number(d.score);
+      const color = score < 25 ? '#ef4444' : score < 45 ? '#f59e0b' : score < 56 ? '#eab308' : '#22c55e';
+      const histPoints = (d.history || []).map(p => p.y);
+      const histSvg = histPoints.length >= 2 ? sparkSvg(histPoints, histPoints[histPoints.length - 1] >= histPoints[0]) : '';
+      const subInd = (d.indicators || []).map(ind => `
+        <div class="sub-ind"><span>${esc(ind.label)}</span><strong>${esc(ind.score)} · ${esc(ind.rating_he)}</strong></div>
+      `).join('');
+
+      el.innerHTML = `
+        <div class="fg-layout">
+          <div>
+            <div style="display:flex; align-items:baseline; gap:10px;">
+              <span class="fg-score-big" style="color:${color}">${esc(score)}</span>
+              <span style="font-size:1.15rem; font-weight:800; color:${color}">${esc(d.rating_he)}</span>
+            </div>
+            <div class="fg-bar"><div class="fg-marker" style="left:${Math.max(0, Math.min(100, score))}%"></div></div>
+            <div class="fg-comps">
+              <div class="fg-comp"><div class="muted">סגירה קודמת</div><strong>${d.previous_close ?? '—'}</strong></div>
+              <div class="fg-comp"><div class="muted">לפני שבוע</div><strong>${d.previous_1_week ?? '—'}</strong></div>
+              <div class="fg-comp"><div class="muted">לפני חודש</div><strong>${d.previous_1_month ?? '—'}</strong></div>
+              <div class="fg-comp"><div class="muted">לפני שנה</div><strong>${d.previous_1_year ?? '—'}</strong></div>
+            </div>
+          </div>
+          <div>
+            <div class="muted" style="margin-bottom:4px;">מגמת 35 ימים אחרונים</div>
+            ${histSvg}
+            <div class="sub-ind-grid">${subInd}</div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderMarkets(m) {
+      if (!m) return;
+      const sp = m.assets.find(x => x.id === '^GSPC');
+      const nq = m.assets.find(x => x.id === '^IXIC');
+      const gold = m.assets.find(x => x.id === 'GC=F');
+      const btc = m.assets.find(x => x.id === 'BTC');
+      const stripItems = [sp, nq, gold, btc, ...(m.macro || [])].filter(Boolean);
+
+      document.getElementById('macroStrip').innerHTML = stripItems.map(item => {
+        const up = (item.change_pct ?? 0) >= 0;
+        const val = item.ok ? (item.suffix ? `${fmtNum(item.price)}${item.currency}` : `${item.currency}${fmtNum(item.price)}`) : '—';
+        return `
+          <div class="macro-box">
+            <div class="muted">${esc(item.name)}</div>
+            <div class="macro-val">${esc(val)}</div>
+            <div class="${up ? 'up' : 'down'}" style="font-size:0.8rem; font-weight:700; direction:ltr; text-align:right;">
+              ${item.ok ? `${up ? '+' : ''}${fmtNum(item.change_pct)}%` : 'לא זמין'}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      const sorted = [...m.assets]
+        .filter(a => STATE.marketFilter === 'all' || a.kind === STATE.marketFilter)
+        .sort((a, b) => (STATE.favs.has(b.id) - STATE.favs.has(a.id)));
+
+      document.getElementById('marketsGrid').innerHTML = sorted.map(a => {
+        const up = (a.change_pct ?? 0) >= 0;
+        const sign = up ? '+' : '';
+        const isFav = STATE.favs.has(a.id);
+        const badgeCls = !a.ok ? 'err' : (a.is_realtime ? 'live' : 'delayed');
+        return `
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title"><a href="${esc(a.yahoo_url)}" target="_blank" rel="noopener" style="color:var(--text);">${esc(a.name)}</a> <span class="muted">(${esc(a.id)})</span></div>
+                <span class="badge ${badgeCls}">${esc(a.source)}</span>
+              </div>
+              <button class="star-btn ${isFav ? 'fav' : ''}" onclick="toggleFav('${esc(a.id)}')">${isFav ? '★' : '☆'}</button>
+            </div>
+            ${a.ok ? `
+              <div class="asset-price">${esc(a.currency)}${fmtNum(a.price)}</div>
+              <div class="${up ? 'up' : 'down'}" style="font-weight:700; direction:ltr; text-align:right; font-size:0.9rem;">
+                ${sign}${fmtNum(a.change)} (${sign}${fmtNum(a.change_pct)}%)
+              </div>
+              ${sparkSvg(a.sparkline, up)}
+              <div class="asset-meta">
+                <span>יומי: ${a.day_low ? fmtNum(a.day_low) : '—'}–${a.day_high ? fmtNum(a.day_high) : '—'}</span>
+                <span>52w: ${a.year_low ? fmtNum(a.year_low) : '—'}–${a.year_high ? fmtNum(a.year_high) : '—'}</span>
+              </div>
+            ` : `<div class="error-box">הנתון לא התקבל בריצה האחרונה</div>`}
+          </div>
+        `;
+      }).join('');
+    }
+
+    function filterMarkets(kind) {
+      STATE.marketFilter = kind;
+      document.querySelectorAll('[data-mfilter]').forEach(b => b.classList.toggle('active', b.dataset.mfilter === kind));
+      if (STATE.data) renderMarkets(STATE.data.markets);
+    }
+
+    function renderMarketNews(newsMarkets) {
+      if (!newsMarkets) return;
+      document.getElementById('marketsNewsGrid').innerHTML = newsMarkets.topics.map(t => `
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">${esc(t.title)}</div>
+            <span class="badge">${t.ok ? `${t.items.length} כתבות` : 'ריק'}</span>
+          </div>
+          ${newsListHtml(t.items, t.error)}
+        </div>
+      `).join('');
+    }
+
+    function renderSports(news, highlights) {
+      const fb = news?.football?.topics || [];
+      const bb = news?.basketball?.topics || [];
+      const hlMap = {};
+      (highlights?.channels || []).forEach(c => { hlMap[c.key] = c; });
+
+      const combined = [
+        ...fb.map(t => ({ ...t, sport: 'football' })),
+        ...bb.map(t => ({ ...t, sport: 'basketball' })),
+      ].filter(t => STATE.sportFilter === 'all' || t.sport === STATE.sportFilter)
+       .sort((a, b) => (STATE.favs.has(b.key) - STATE.favs.has(a.key)));
+
+      document.getElementById('sportsGrid').innerHTML = combined.map(t => {
+        const yt = hlMap[t.key];
+        const isFav = STATE.favs.has(t.key);
+        const ytHtml = yt?.videos?.length
+          ? `<div class="yt-grid">${yt.videos.slice(0, 2).map(v => `
+              <a class="yt-card" href="${esc(v.link)}" target="_blank" rel="noopener">
+                <img class="yt-thumb" src="${esc(v.thumbnail)}" alt="" loading="lazy" />
+                <div class="yt-body">
+                  <div class="yt-title">${esc(v.title)}</div>
+                  <div class="muted" style="font-size:0.72rem;">${esc(fmtRel(v.published_iso))}</div>
+                </div>
+              </a>
+            `).join('')}</div>`
+          : `<div class="muted" style="margin-top:6px;">${yt?.error ? `תקצירים: ${esc(yt.error)}` : 'אין סרטונים חדשים בערוץ הרשמי כרגע'}</div>`;
+
+        return `
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">${esc(t.title)}</div>
+                <span class="badge">${t.sport === 'football' ? 'כדורגל' : 'כדורסל'}</span>
+              </div>
+              <div style="display:flex; gap:6px; align-items:center;">
+                ${yt?.channel_url ? `<a class="yt-btn" href="${esc(yt.channel_url)}" target="_blank" rel="noopener">▶ תקצירים ביוטיוב</a>` : ''}
+                <button class="star-btn ${isFav ? 'fav' : ''}" onclick="toggleFav('${esc(t.key)}')">${isFav ? '★' : '☆'}</button>
+              </div>
+            </div>
+            <div style="margin-bottom:10px;">${newsListHtml(t.items, t.error)}</div>
+            <div class="muted" style="font-weight:700;">סרטונים ותקצירים אחרונים:</div>
+            ${ytHtml}
+          </div>
+        `;
+      }).join('');
+    }
+
+    function filterSports(s) {
+      STATE.sportFilter = s;
+      document.querySelectorAll('[data-sfilter]').forEach(b => b.classList.toggle('active', b.dataset.sfilter === s));
+      if (STATE.data) renderSports(STATE.data.news, STATE.data.highlights);
+    }
+
+    function renderMusic(musicNews) {
+      if (!musicNews) return;
+      document.getElementById('musicGrid').innerHTML = musicNews.topics.map(t => `
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">${esc(t.title)}</div>
+            <span class="badge">חלון ${esc(t.window)}</span>
+          </div>
+          ${newsListHtml(t.items, t.error)}
+        </div>
+      `).join('');
+    }
+
+    function renderDiagnostics(d) {
+      const rows = [
+        { name: 'עדכון ענן אחרון (GitHub Actions)', ok: Boolean(d.generated_at), detail: `${fmtClock(d.generated_at)} (${fmtRel(d.generated_at)})` },
+        { name: 'CNN Fear & Greed', ok: d.fear_greed?.ok, detail: d.fear_greed?.ok ? `ציון ${d.fear_greed.score} (${d.fear_greed.rating_he})` : (d.fear_greed?.error || 'שגיאה') },
+        { name: 'שווקים ומאקרו', ok: d.markets?.ok, detail: `${d.markets.assets.filter(a=>a.ok).length}/${d.markets.assets.length} נכסים · Finnhub Secret: ${d.markets.finnhub_enabled ? 'פעיל' : 'לא מוגדר (Yahoo/StockAnalysis)'}` },
+        { name: 'חדשות שוק ההון (Google News RSS)', ok: d.news?.markets?.ok, detail: `${d.news.markets.topics.filter(t=>t.ok).length}/${d.news.markets.topics.length} נושאים` },
+        { name: 'חדשות ספורט (Google News RSS)', ok: d.news?.football?.ok && d.news?.basketball?.ok, detail: `${(d.news.football.topics.filter(t=>t.ok).length + d.news.basketball.topics.filter(t=>t.ok).length)}/10 קבוצות` },
+        { name: 'תקצירי ספורט (YouTube Official RSS)', ok: d.highlights?.ok, detail: `${d.highlights.channels.filter(c=>c.ok).length}/${d.highlights.channels.length} ערוצים` },
+        { name: 'חדשות מוזיקה (Google News RSS)', ok: d.news?.music?.ok, detail: `${d.news.music.topics.filter(t=>t.ok).length}/${d.news.music.topics.length} אמניות` },
+      ];
+      document.getElementById('diagnosticsBox').innerHTML = rows.map(r => `
+        <div class="news-item" style="flex-direction:row; justify-content:space-between; align-items:center;">
+          <div><strong>${esc(r.name)}</strong><div class="muted">${esc(r.detail)}</div></div>
+          <span class="badge ${r.ok ? 'live' : 'err'}">${r.ok ? 'תקין' : 'שגיאה'}</span>
+        </div>
+      `).join('');
+    }
+
+    function renderAll() {
+      const d = STATE.data;
+      if (!d) return;
+      document.getElementById('lastUpdated').textContent = `עודכן בענן: ${fmtClock(d.generated_at)} (${fmtRel(d.generated_at)})`;
+      renderFearGreed(d.fear_greed);
+      renderMarkets(d.markets);
+      renderMarketNews(d.news?.markets);
+      renderSports(d.news, d.highlights);
+      renderMusic(d.news?.music);
+      renderDiagnostics(d);
+    }
+
+    async function loadData() {
+      const errEl = document.getElementById('fatalError');
+      errEl.style.display = 'none';
+      try {
+        const res = await fetch(`./data.json?t=${Date.now()}`, { cache: 'no-store' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        STATE.data = await res.json();
+        renderAll();
+      } catch (e) {
+        errEl.style.display = 'block';
+        errEl.textContent = `עדיין לא נטען קובץ data.json (${e.message}). אם זו ההעלאה הראשונה ל-GitHub, הפעל פעם אחת את ה-Workflow בלשונית Actions והמתן כדקה.`;
+      }
+    }
+
+    loadData();
+  </script>
+</body>
+</html>
