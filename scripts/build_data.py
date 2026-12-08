@@ -18,6 +18,11 @@ try:
 except Exception:
     cffi_requests = None
 
+try:
+    from deep_translator import GoogleTranslator
+except Exception:
+    GoogleTranslator = None
+
 BROWSER_HEADERS = {
     "User-Agent": (
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -28,8 +33,37 @@ BROWSER_HEADERS = {
     "Accept-Language": "en-US,en;q=0.9,he;q=0.8",
 }
 
+
 # ---------------------------------------------------------------------------
-# 1. CNN Fear & Greed Index (Direct CNN Dataviz API with Chrome impersonation)
+# Helper: Automatic Hebrew Translation (deep-translator / GoogleTranslator)
+# ---------------------------------------------------------------------------
+_TRANSLATE_CACHE: Dict[str, str] = {}
+
+
+def _is_mostly_hebrew(text: str) -> bool:
+    he_chars = sum(1 for ch in text if "\u0590" <= ch <= "\u05FF")
+    return he_chars >= 4
+
+
+def translate_to_hebrew(text: str) -> str:
+    clean = (text or "").strip()
+    if not clean or _is_mostly_hebrew(clean) or GoogleTranslator is None:
+        return clean
+    if clean in _TRANSLATE_CACHE:
+        return _TRANSLATE_CACHE[clean]
+    for target_code in ("iw", "he"):
+        try:
+            translated = GoogleTranslator(source="auto", target=target_code).translate(clean)
+            if translated and translated.strip():
+                _TRANSLATE_CACHE[clean] = translated.strip()
+                return _TRANSLATE_CACHE[clean]
+        except Exception:
+            continue
+    return clean
+
+
+# ---------------------------------------------------------------------------
+# 1. CNN Fear & Greed Index
 # ---------------------------------------------------------------------------
 CNN_RATING_HE = {
     "extreme fear": "פחד קיצוני",
@@ -60,7 +94,6 @@ def fetch_cnn_fear_greed() -> Dict[str, Any]:
     raw = None
     last_error = None
 
-    # Attempt 1: curl_cffi with Chrome TLS fingerprint (strongest on cloud IPs)
     if cffi_requests is not None:
         try:
             resp = cffi_requests.get(url, headers=headers, impersonate="chrome", timeout=15)
@@ -71,7 +104,6 @@ def fetch_cnn_fear_greed() -> Dict[str, Any]:
         except Exception as exc:
             last_error = f"curl_cffi: {exc}"
 
-    # Attempt 2: standard requests fallback
     if raw is None:
         try:
             resp = requests.get(url, headers=headers, timeout=15)
@@ -103,11 +135,7 @@ def fetch_cnn_fear_greed() -> Dict[str, Any]:
     rating_en = str(fg.get("rating") or "").lower()
     hist_raw = (raw.get("fear_and_greed_historical") or {}).get("data") or []
     history = [
-        {
-            "x": int(p["x"]),
-            "y": round(float(p["y"]), 1),
-            "rating": p.get("rating", ""),
-        }
+        {"x": int(p["x"]), "y": round(float(p["y"]), 1), "rating": p.get("rating", "")}
         for p in hist_raw[-35:]
         if "x" in p and "y" in p
     ]
@@ -146,7 +174,7 @@ def fetch_cnn_fear_greed() -> Dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------
-# 2. Markets & Macro (Finnhub optional + Binance data-api + yfinance + StockAnalysis fallback)
+# 2. Markets & Macro
 # ---------------------------------------------------------------------------
 MARKET_ASSETS = [
     {"id": "NVDA", "yf": "NVDA", "finnhub": "NVDA", "sa": "NVDA", "name": "אנבידיה", "en": "NVIDIA", "kind": "stock", "currency": "$"},
@@ -263,12 +291,7 @@ def _fetch_yf_batch(tickers: List[str]) -> Dict[str, Dict[str, Any]]:
 
     for sym in tickers:
         spark: List[float] = []
-        price = None
-        prev_close = None
-        day_high = None
-        day_low = None
-        year_high = None
-        year_low = None
+        price = prev_close = day_high = day_low = year_high = year_low = None
 
         if df is not None and not df.empty:
             try:
@@ -416,61 +439,287 @@ def fetch_markets() -> Dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------
-# 3. Google News RSS (Direct fetch with freshness filter, sorted newest first)
+# 3. Sports Standings & Deni Avdija Season Stats (ESPN Public API + Euroleague)
+# ---------------------------------------------------------------------------
+def _stat_map(entry: Dict[str, Any]) -> Dict[str, Any]:
+    out: Dict[str, Any] = {}
+    for s in entry.get("stats") or []:
+        name = s.get("name") or s.get("shortDisplayName") or ""
+        if name:
+            out[name] = s.get("displayValue") if s.get("displayValue") is not None else s.get("value")
+    return out
+
+
+def _fetch_espn_soccer_standings(league_slug: str, team_matchers: Dict[str, List[str]], league_label: str) -> Dict[str, Dict[str, Any]]:
+    url = f"https://site.api.espn.com/apis/v2/sports/soccer/{league_slug}/standings"
+    found: Dict[str, Dict[str, Any]] = {}
+    try:
+        r = requests.get(url, headers=BROWSER_HEADERS, timeout=12)
+        if r.status_code != 200:
+            return found
+        data = r.json()
+        groups = data.get("children") or [data]
+        for grp in groups:
+            grp_name = grp.get("name") or league_label
+            entries = (grp.get("standings") or {}).get("entries") or []
+            for idx, entry in enumerate(entries, start=1):
+                team = entry.get("team") or {}
+                tname = f"{team.get('displayName', '')} {team.get('name', '')} {team.get('shortDisplayName', '')}".lower()
+                for key, needles in team_matchers.items():
+                    if key in found:
+                        continue
+                    if any(n.lower() in tname for n in needles):
+                        sm = _stat_map(entry)
+                        rank = sm.get("rank") or str(idx)
+                        pts = sm.get("points") or "—"
+                        gp = sm.get("gamesPlayed") or "—"
+                        w = sm.get("wins") or "0"
+                        d = sm.get("ties") or sm.get("draws") or "0"
+                        l = sm.get("losses") or "0"
+                        gd = sm.get("pointDifferential") or sm.get("goalDifference") or ""
+                        found[key] = {
+                            "ok": True,
+                            "league": league_label if len(groups) == 1 else f"{league_label} ({grp_name})",
+                            "rank": str(rank),
+                            "summary": f"מקום {rank} · {pts} נק׳ ({gp} מש׳: {w} נצ׳, {d} ת׳, {l} הפ׳)" + (f" · הפרש {gd}" if gd else ""),
+                            "source": "ESPN",
+                        }
+    except Exception:
+        pass
+    return found
+
+
+def _fetch_espn_nba_standings() -> Dict[str, Dict[str, Any]]:
+    url = "https://site.api.espn.com/apis/v2/sports/basketball/nba/standings"
+    targets = {
+        "lakers": ["lakers"],
+        "blazers": ["trail blazers", "portland"],
+    }
+    found: Dict[str, Dict[str, Any]] = {}
+    try:
+        r = requests.get(url, headers=BROWSER_HEADERS, timeout=12)
+        if r.status_code != 200:
+            return found
+        data = r.json()
+        for conf in data.get("children") or []:
+            conf_name = conf.get("name") or ""
+            conf_he = "מערב" if "west" in conf_name.lower() else ("מזרח" if "east" in conf_name.lower() else conf_name)
+            entries = (conf.get("standings") or {}).get("entries") or []
+            for idx, entry in enumerate(entries, start=1):
+                team = entry.get("team") or {}
+                tname = f"{team.get('displayName', '')} {team.get('name', '')}".lower()
+                for key, needles in targets.items():
+                    if key in found:
+                        continue
+                    if any(n in tname for n in needles):
+                        sm = _stat_map(entry)
+                        rank = sm.get("playoffSeed") or sm.get("rank") or str(idx)
+                        w = sm.get("wins") or "0"
+                        l = sm.get("losses") or "0"
+                        pct = sm.get("winPercent") or ""
+                        streak = sm.get("streak") or ""
+                        gb = sm.get("gamesBehind") or ""
+                        extra = []
+                        if pct:
+                            extra.append(f"{pct}")
+                        if streak:
+                            extra.append(f"רצף {streak}")
+                        if gb and gb not in ("0", "-", "0.0"):
+                            extra.append(f"פיגור {gb}")
+                        found[key] = {
+                            "ok": True,
+                            "league": f"NBA · {conf_he}",
+                            "rank": str(rank),
+                            "summary": f"מקום {rank} ב{conf_he} · מאזן {w}-{l}" + (f" ({' · '.join(extra)})" if extra else ""),
+                            "source": "ESPN",
+                        }
+    except Exception:
+        pass
+    return found
+
+
+def _fetch_deni_avdija_stats() -> Optional[Dict[str, Any]]:
+    # Verified ESPN athlete ID for Deni Avdija: 4683021
+    athlete_id = "4683021"
+    url = f"https://site.web.api.espn.com/apis/common/v3/sports/basketball/nba/athletes/{athlete_id}/stats"
+    try:
+        r = requests.get(url, headers=BROWSER_HEADERS, timeout=12)
+        if r.status_code != 200:
+            return None
+        data = r.json()
+        for cat in data.get("categories") or []:
+            if cat.get("name") == "averages":
+                names = cat.get("names") or []
+                labels = cat.get("labels") or []
+                seasons = cat.get("statistics") or []
+                if not seasons:
+                    continue
+                # Pick latest season (highest year)
+                latest = max(seasons, key=lambda s: int((s.get("season") or {}).get("year") or 0))
+                vals = latest.get("stats") or []
+                by_name = dict(zip(names, vals))
+                by_label = dict(zip(labels, vals))
+
+                pts = by_name.get("avgPoints") or by_label.get("PTS")
+                reb = by_name.get("avgRebounds") or by_label.get("REB")
+                ast = by_name.get("avgAssists") or by_label.get("AST")
+                fg_pct = by_name.get("fieldGoalPct") or by_label.get("FG%")
+                tp_pct = by_name.get("threePointFieldGoalPct") or by_label.get("3P%")
+                ft_pct = by_name.get("freeThrowPct") or by_label.get("FT%")
+                gp = by_name.get("gamesPlayed") or by_label.get("GP")
+                season_disp = (latest.get("season") or {}).get("displayName") or ""
+
+                if pts is not None:
+                    return {
+                        "ok": True,
+                        "season": season_disp,
+                        "gp": gp,
+                        "pts": pts,
+                        "reb": reb,
+                        "ast": ast,
+                        "fg_pct": fg_pct,
+                        "tp_pct": tp_pct,
+                        "ft_pct": ft_pct,
+                        "line": (
+                            f"דני אבדיה ({season_disp}): {pts} נק׳ · {reb} ריב׳ · {ast} אס׳ "
+                            f"| {fg_pct}% שדה · {tp_pct}% לשלוש"
+                            + (f" · {ft_pct}% עונשין" if ft_pct else "")
+                        ),
+                        "source": "ESPN",
+                    }
+    except Exception:
+        pass
+    return None
+
+
+def _fetch_euroleague_maccabi() -> Optional[Dict[str, Any]]:
+    # Try Euroleague v2 standings for current season (E2026 -> fallback E2025)
+    for season_code in ("E2026", "E2025"):
+        url = f"https://feeds.incrowdsports.com/provider/euroleague-feeds/v2/competitions/E/seasons/{season_code}/standings"
+        try:
+            r = requests.get(url, headers=BROWSER_HEADERS, timeout=12)
+            if r.status_code != 200:
+                continue
+            data = r.json()
+            # Handle both {"standings": [...]} and list structures
+            rows = []
+            if isinstance(data, dict):
+                if isinstance(data.get("standings"), list):
+                    rows = data["standings"]
+                elif isinstance(data.get("data"), list):
+                    rows = data["data"]
+                elif isinstance(data.get("groups"), list):
+                    for g in data["groups"]:
+                        rows.extend(g.get("standings") or [])
+            elif isinstance(data, list):
+                rows = data
+
+            for idx, row in enumerate(rows, start=1):
+                club = row.get("club") or row.get("team") or {}
+                cname = f"{club.get('name', '')} {club.get('editorialName', '')} {club.get('code', '')}".lower()
+                if "maccabi" in cname or club.get("code") == "TEL":
+                    pos = row.get("position") or row.get("rank") or idx
+                    w = row.get("gamesWon") if row.get("gamesWon") is not None else row.get("wins")
+                    l = row.get("gamesLost") if row.get("gamesLost") is not None else row.get("losses")
+                    diff = row.get("pointsDifference")
+                    return {
+                        "ok": True,
+                        "league": "יורוליג",
+                        "rank": str(pos),
+                        "summary": f"יורוליג: מקום {pos} · מאזן {w}-{l}" + (f" · הפרש {diff:+d}" if isinstance(diff, int) else ""),
+                        "source": "EuroLeague Official Feed",
+                    }
+        except Exception:
+            continue
+    return None
+
+
+def fetch_sports_standings() -> Dict[str, Any]:
+    standings: Dict[str, Any] = {}
+
+    soccer_jobs = [
+        ("esp.1", {"barca": ["barcelona"]}, "לה ליגה"),
+        ("ger.1", {"bayern": ["bayern"]}, "בונדסליגה"),
+        ("eng.1", {"manutd": ["manchester united", "man united"]}, "פרמייר ליג"),
+        ("ita.1", {"juve": ["juventus"]}, "סרייה A"),
+        ("isr.1", {"maccabi_fc": ["maccabi tel aviv", "maccabi tel-aviv"]}, "ליגת העל"),
+        ("uefa.nations", {"israel_nt": ["israel"], "france_nt": ["france"]}, "ליגת האומות"),
+    ]
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        futs = [pool.submit(_fetch_espn_soccer_standings, slug, m, lbl) for slug, m, lbl in soccer_jobs]
+        nba_fut = pool.submit(_fetch_espn_nba_standings)
+        avdija_fut = pool.submit(_fetch_deni_avdija_stats)
+        euro_fut = pool.submit(_fetch_euroleague_maccabi)
+
+        for fut in futs:
+            standings.update(fut.result() or {})
+
+        nba_res = nba_fut.result() or {}
+        standings.update(nba_res)
+
+        avdija = avdija_fut.result()
+        if avdija:
+            if "blazers" in standings:
+                standings["blazers"]["player_stats"] = avdija
+            else:
+                standings["blazers"] = {"ok": True, "league": "NBA", "summary": "", "player_stats": avdija, "source": "ESPN"}
+
+        euro = euro_fut.result()
+        if euro:
+            standings["maccabi_bc"] = euro
+
+    return standings
+
+
+# ---------------------------------------------------------------------------
+# 4. Hybrid News (Israeli Hebrew RSS + Translated Global RSS, merged newest-first)
 # ---------------------------------------------------------------------------
 NEWS_TOPICS = {
     "markets": [
-        {"key": "macro", "title": "מאקרו, פד ושוק ההון", "q": "Federal Reserve OR inflation OR stock market wall street", "lang": "en"},
-        {"key": "NVDA", "title": "אנבידיה (NVDA)", "q": "NVIDIA NVDA stock", "lang": "en"},
-        {"key": "GOOGL", "title": "גוגל (GOOGL)", "q": "Alphabet Google GOOGL stock", "lang": "en"},
-        {"key": "GOLD", "title": "זהב", "q": "gold price bullion XAU", "lang": "en"},
-        {"key": "BTC", "title": "ביטקוין (BTC)", "q": "Bitcoin BTC price crypto", "lang": "en"},
-        {"key": "SP500", "title": "S&P 500 ונאסד\"ק", "q": "\"S&P 500\" OR Nasdaq stocks", "lang": "en"},
-        {"key": "AMD", "title": "AMD", "q": "AMD stock AI chips", "lang": "en"},
-        {"key": "TSLA", "title": "טסלה (TSLA)", "q": "Tesla TSLA stock", "lang": "en"},
-        {"key": "AMZN", "title": "אמזון (AMZN)", "q": "Amazon AMZN stock AWS", "lang": "en"},
-        {"key": "ANET", "title": "אריסטה נטוורקס (ANET)", "q": "\"Arista Networks\" OR ANET stock", "lang": "en"},
-        {"key": "PLTR", "title": "פלנטיר (PLTR)", "q": "Palantir PLTR stock", "lang": "en"},
+        {"key": "macro", "title": "מאקרו, פד ושוק ההון", "q_he": "וול סטריט OR הפד OR אינפלציה OR שוק ההון", "q_en": "Federal Reserve OR inflation OR stock market wall street"},
+        {"key": "NVDA", "title": "אנבידיה (NVDA)", "q_he": "אנבידיה מניה OR NVDA", "q_en": "NVIDIA NVDA stock"},
+        {"key": "GOOGL", "title": "גוגל (GOOGL)", "q_he": "גוגל אלפאבית מניה OR GOOGL", "q_en": "Alphabet Google GOOGL stock"},
+        {"key": "GOLD", "title": "זהב", "q_he": "מחיר הזהב OR אונקיית זהב", "q_en": "gold price bullion XAU"},
+        {"key": "BTC", "title": "ביטקוין (BTC)", "q_he": "ביטקוין קריפטו", "q_en": "Bitcoin BTC price crypto"},
+        {"key": "SP500", "title": "S&P 500 ונאסד\"ק", "q_he": "\"S&P 500\" OR נאסד\"ק וול סטריט", "q_en": "\"S&P 500\" OR Nasdaq stocks"},
+        {"key": "AMD", "title": "AMD", "q_he": "AMD מניה שבבים", "q_en": "AMD stock AI chips"},
+        {"key": "TSLA", "title": "טסלה (TSLA)", "q_he": "טסלה מניה OR אילון מאסק", "q_en": "Tesla TSLA stock"},
+        {"key": "AMZN", "title": "אמזון (AMZN)", "q_he": "אמזון מניה OR AWS", "q_en": "Amazon AMZN stock AWS"},
+        {"key": "ANET", "title": "אריסטה נטוורקס (ANET)", "q_he": "אריסטה נטוורקס OR ANET", "q_en": "\"Arista Networks\" OR ANET stock"},
+        {"key": "PLTR", "title": "פלנטיר (PLTR)", "q_he": "פלנטיר מניה OR PLTR", "q_en": "Palantir PLTR stock"},
     ],
     "football": [
-        {"key": "maccabi_fc", "title": "מכבי תל אביב (כדורגל)", "q": "\"מכבי תל אביב\" כדורגל", "lang": "he"},
-        {"key": "barca", "title": "ברצלונה", "q": "\"FC Barcelona\" football", "lang": "en"},
-        {"key": "bayern", "title": "באיירן מינכן", "q": "\"Bayern Munich\" football", "lang": "en"},
-        {"key": "manutd", "title": "מנצ'סטר יונייטד", "q": "\"Manchester United\" football", "lang": "en"},
-        {"key": "juve", "title": "יובנטוס", "q": "Juventus Serie A football", "lang": "en"},
-        {"key": "israel_nt", "title": "נבחרת ישראל", "q": "\"נבחרת ישראל\" כדורגל", "lang": "he"},
-        {"key": "france_nt", "title": "נבחרת צרפת", "q": "France national football team Les Bleus", "lang": "en"},
+        {"key": "maccabi_fc", "title": "מכבי תל אביב (כדורגל)", "q_he": "\"מכבי תל אביב\" כדורגל", "q_en": None},
+        {"key": "barca", "title": "ברצלונה", "q_he": "ברצלונה כדורגל", "q_en": "\"FC Barcelona\" football"},
+        {"key": "bayern", "title": "באיירן מינכן", "q_he": "באיירן מינכן", "q_en": "\"Bayern Munich\" football"},
+        {"key": "manutd", "title": "מנצ'סטר יונייטד", "q_he": "מנצ'סטר יונייטד", "q_en": "\"Manchester United\" football"},
+        {"key": "juve", "title": "יובנטוס", "q_he": "יובנטוס", "q_en": "Juventus Serie A football"},
+        {"key": "israel_nt", "title": "נבחרת ישראל", "q_he": "\"נבחרת ישראל\" כדורגל", "q_en": None},
+        {"key": "france_nt", "title": "נבחרת צרפת", "q_he": "\"נבחרת צרפת\" כדורגל", "q_en": "France national football team Les Bleus"},
     ],
     "basketball": [
-        {"key": "maccabi_bc", "title": "מכבי תל אביב (כדורסל)", "q": "\"מכבי תל אביב\" כדורסל OR יורוליג", "lang": "he"},
-        {"key": "lakers", "title": "לוס אנג'לס לייקרס", "q": "\"Los Angeles Lakers\" NBA", "lang": "en"},
-        {"key": "blazers", "title": "פורטלנד טרייל בלייזרס", "q": "\"Portland Trail Blazers\" OR \"Deni Avdija\" NBA", "lang": "en"},
+        {"key": "maccabi_bc", "title": "מכבי תל אביב (כדורסל)", "q_he": "\"מכבי תל אביב\" כדורסל OR יורוליג", "q_en": None},
+        {"key": "lakers", "title": "לוס אנג'לס לייקרס", "q_he": "לייקרס NBA", "q_en": "\"Los Angeles Lakers\" NBA"},
+        {"key": "blazers", "title": "פורטלנד טרייל בלייזרס (דני אבדיה)", "q_he": "דני אבדיה OR פורטלנד NBA", "q_en": "\"Portland Trail Blazers\" OR \"Deni Avdija\" NBA"},
     ],
     "music": [
-        {"key": "adele", "title": "אדל (Adele)", "q": "Adele singer music tour album", "lang": "en"},
-        {"key": "lana", "title": "לנה דל ריי (Lana Del Rey)", "q": "\"Lana Del Rey\" music album tour", "lang": "en"},
-        {"key": "billie", "title": "בילי אייליש (Billie Eilish)", "q": "\"Billie Eilish\" music tour concert", "lang": "en"},
+        {"key": "adele", "title": "אדל (Adele)", "q_he": "אדל זמרת OR הופעה", "q_en": "Adele singer music tour album"},
+        {"key": "lana", "title": "לנה דל ריי (Lana Del Rey)", "q_he": "\"לנה דל ריי\"", "q_en": "\"Lana Del Rey\" music album tour"},
+        {"key": "billie", "title": "בילי אייליש (Billie Eilish)", "q_he": "\"בילי אייליש\"", "q_en": "\"Billie Eilish\" music tour concert"},
     ],
 }
 
 
-def _fetch_google_news_topic(topic: Dict[str, str], limit: int = 5) -> Dict[str, Any]:
-    lang = topic.get("lang", "en")
+def _pull_rss(query_str: str, lang: str, limit: int) -> List[Dict[str, Any]]:
     locale = "hl=he&gl=IL&ceid=IL:he" if lang == "he" else "hl=en-US&gl=US&ceid=US:en"
-
-    entries_clean: List[Dict[str, Any]] = []
-    used_window = "3d"
-    error_msg = None
-
     for window in ("3d", "14d"):
-        used_window = window
-        query = urllib.parse.quote(f"{topic['q']} when:{window}")
-        url = f"https://news.google.com/rss/search?q={query}&{locale}"
+        q = urllib.parse.quote(f"{query_str} when:{window}")
+        url = f"https://news.google.com/rss/search?q={q}&{locale}"
         try:
             resp = requests.get(url, headers=BROWSER_HEADERS, timeout=12)
             if resp.status_code != 200:
-                error_msg = f"HTTP {resp.status_code}"
-                time.sleep(0.4)
+                time.sleep(0.3)
                 continue
             parsed = feedparser.parse(resp.content)
             items = []
@@ -495,23 +744,48 @@ def _fetch_google_news_topic(topic: Dict[str, str], limit: int = 5) -> Dict[str,
                         "source": source_name or "Google News",
                         "published_iso": iso,
                         "ts": ts,
+                        "lang": lang,
+                        "translated": False,
                     }
                 )
             items.sort(key=lambda x: x["ts"], reverse=True)
-            entries_clean = items[:limit]
-            if len(entries_clean) >= 3:
-                error_msg = None
-                break
-        except Exception as exc:
-            error_msg = str(exc)
+            if len(items) >= limit or window == "14d":
+                return items[:limit]
+        except Exception:
+            continue
+    return []
+
+
+def _fetch_hybrid_topic(topic: Dict[str, Any]) -> Dict[str, Any]:
+    he_items: List[Dict[str, Any]] = []
+    en_items: List[Dict[str, Any]] = []
+
+    if topic.get("q_he") and not topic.get("q_en"):
+        he_items = _pull_rss(topic["q_he"], "he", limit=5)
+    else:
+        if topic.get("q_he"):
+            he_items = _pull_rss(topic["q_he"], "he", limit=3)
+        if topic.get("q_en"):
+            need_en = max(2, 5 - len(he_items))
+            en_items = _pull_rss(topic["q_en"], "en", limit=need_en)
+            for it in en_items:
+                orig = it["title"]
+                tr = translate_to_hebrew(orig)
+                if tr != orig:
+                    it["title"] = tr
+                    it["translated"] = True
+
+    combined = he_items + en_items
+    combined.sort(key=lambda x: x["ts"], reverse=True)
+    combined = combined[:5]
 
     return {
         "key": topic["key"],
         "title": topic["title"],
-        "window": used_window,
-        "ok": len(entries_clean) > 0,
-        "error": error_msg if not entries_clean else None,
-        "items": entries_clean,
+        "ok": len(combined) > 0,
+        "he_count": len(he_items),
+        "en_translated_count": sum(1 for x in combined if x.get("translated")),
+        "items": combined,
     }
 
 
@@ -519,23 +793,19 @@ def fetch_all_news() -> Dict[str, Any]:
     out: Dict[str, Any] = {}
     for group, topics in NEWS_TOPICS.items():
         results_map: Dict[str, Dict[str, Any]] = {}
-        # Gentle concurrency (3 workers) so Google News RSS does not return 503 on cloud IP
         with ThreadPoolExecutor(max_workers=3) as pool:
-            futs = {pool.submit(_fetch_google_news_topic, t, 5): t["key"] for t in topics}
+            futs = {pool.submit(_fetch_hybrid_topic, t): t["key"] for t in topics}
             for fut in as_completed(futs):
                 res = fut.result()
                 results_map[res["key"]] = res
         ordered = [results_map[t["key"]] for t in topics if t["key"] in results_map]
-        out[group] = {
-            "ok": any(t["ok"] for t in ordered),
-            "topics": ordered,
-        }
+        out[group] = {"ok": any(t["ok"] for t in ordered), "topics": ordered}
         time.sleep(0.3)
     return out
 
 
 # ---------------------------------------------------------------------------
-# 4. Official YouTube RSS Feeds (Highlights — Non-Shorts UULF playlists)
+# 5. Official YouTube RSS Feeds (Highlights — Non-Shorts UULF playlists)
 # ---------------------------------------------------------------------------
 YT_SOURCES = [
     {"key": "maccabi_fc", "sport": "football", "name": "מכבי תל אביב (כדורגל)", "channel_id": "UC-oWQqnf8B8a_TsmVi0mTUg", "handle": "@MaccabiTLVFC", "keywords": ["תקציר", "Highlights", "Goals", "שערים", "Matchday", "מחזור"]},
@@ -570,16 +840,11 @@ def _fetch_single_yt(src: Dict[str, Any]) -> Dict[str, Any]:
     cid = src.get("channel_id")
     if not cid and src.get("handle"):
         cid = _resolve_channel_id(src["handle"])
-
     if not cid:
         return {
-            "key": src["key"],
-            "sport": src["sport"],
-            "name": src["name"],
-            "ok": False,
-            "error": f"לא ניתן לפענח מזהה ערוץ עבור {src.get('handle')}",
-            "videos": [],
-            "channel_url": f"https://www.youtube.com/{src.get('handle', '')}",
+            "key": src["key"], "sport": src["sport"], "name": src["name"],
+            "ok": False, "error": f"לא ניתן לפענח מזהה ערוץ עבור {src.get('handle')}",
+            "videos": [], "channel_url": f"https://www.youtube.com/{src.get('handle', '')}",
         }
 
     feed_urls = []
@@ -605,7 +870,6 @@ def _fetch_single_yt(src: Dict[str, Any]) -> Dict[str, Any]:
 
     must_match = [k.lower() for k in src.get("must_match", [])]
     keywords = [k.lower() for k in src.get("keywords", [])]
-
     all_videos = []
     for e in entries:
         vid = getattr(e, "yt_videoid", None)
@@ -614,10 +878,8 @@ def _fetch_single_yt(src: Dict[str, Any]) -> Dict[str, Any]:
             vid = link.split("v=")[-1].split("&")[0]
         title = (e.get("title") or "").strip()
         low = title.lower()
-
         if must_match and not any(m in low for m in must_match):
             continue
-
         score = sum(1 for k in keywords if k in low)
         iso = None
         ts = 0.0
@@ -625,28 +887,20 @@ def _fetch_single_yt(src: Dict[str, Any]) -> Dict[str, Any]:
             dt = datetime(*e.published_parsed[:6], tzinfo=timezone.utc)
             ts = dt.timestamp()
             iso = dt.isoformat()
-
         all_videos.append(
             {
-                "video_id": vid,
-                "title": title,
+                "video_id": vid, "title": title,
                 "link": link or (f"https://www.youtube.com/watch?v={vid}" if vid else ""),
                 "thumbnail": f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg" if vid else "",
-                "published_iso": iso,
-                "ts": ts,
-                "priority": score,
+                "published_iso": iso, "ts": ts, "priority": score,
             }
         )
 
     highlight_vids = [v for v in all_videos if v["priority"] > 0]
     chosen = highlight_vids[:4] if len(highlight_vids) >= 2 else all_videos[:4]
-
     return {
-        "key": src["key"],
-        "sport": src["sport"],
-        "name": src["name"],
-        "ok": len(chosen) > 0,
-        "error": last_err if not chosen else None,
+        "key": src["key"], "sport": src["sport"], "name": src["name"],
+        "ok": len(chosen) > 0, "error": last_err if not chosen else None,
         "channel_url": f"https://www.youtube.com/channel/{cid}/videos",
         "videos": chosen,
     }
@@ -659,44 +913,41 @@ def fetch_highlights() -> Dict[str, Any]:
         for fut in as_completed(futs):
             res = fut.result()
             results_map[res["key"]] = res
-
     ordered = [results_map[s["key"]] for s in YT_SOURCES if s["key"] in results_map]
-    return {
-        "ok": any(c["ok"] for c in ordered),
-        "channels": ordered,
-        "fetched_at": datetime.now(timezone.utc).isoformat(),
-    }
+    return {"ok": any(c["ok"] for c in ordered), "channels": ordered, "fetched_at": datetime.now(timezone.utc).isoformat()}
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Build daily dashboard JSON for GitHub Pages")
+    parser = argparse.ArgumentParser(description="Build daily dashboard JSON (v2: Hybrid Hebrew + Standings + Avdija)")
     parser.add_argument("--out", default="_site/data.json", help="Output JSON path")
     args = parser.parse_args()
 
-    print("Fetching CNN Fear & Greed...")
+    print("1/5 Fetching CNN Fear & Greed...")
     fear_greed = fetch_cnn_fear_greed()
-    print(f" -> CNN ok={fear_greed.get('ok')} score={fear_greed.get('score')} err={fear_greed.get('error')}")
+    print(f" -> CNN ok={fear_greed.get('ok')} score={fear_greed.get('score')}")
 
-    print("Fetching Markets & Macro...")
+    print("2/5 Fetching Markets & Macro...")
     markets = fetch_markets()
-    ok_assets = sum(1 for a in markets["assets"] if a["ok"])
-    print(f" -> Markets ok={ok_assets}/{len(markets['assets'])} finnhub={markets['finnhub_enabled']}")
+    print(f" -> Markets ok={sum(1 for a in markets['assets'] if a['ok'])}/{len(markets['assets'])}")
 
-    print("Fetching Google News RSS...")
+    print("3/5 Fetching Sports Standings & Deni Avdija Stats...")
+    standings = fetch_sports_standings()
+    print(f" -> Standings fetched for: {list(standings.keys())}")
+
+    print("4/5 Fetching Hybrid News (Hebrew + Translated Global)...")
     news = fetch_all_news()
     for g, obj in news.items():
-        ok_t = sum(1 for t in obj["topics"] if t["ok"])
-        print(f" -> News[{g}] ok={ok_t}/{len(obj['topics'])}")
+        print(f" -> News[{g}] ok={sum(1 for t in obj['topics'] if t['ok'])}/{len(obj['topics'])}")
 
-    print("Fetching YouTube Official Highlights...")
+    print("5/5 Fetching YouTube Official Highlights...")
     highlights = fetch_highlights()
-    ok_ch = sum(1 for c in highlights["channels"] if c["ok"])
-    print(f" -> YouTube ok={ok_ch}/{len(highlights['channels'])}")
+    print(f" -> YouTube ok={sum(1 for c in highlights['channels'] if c['ok'])}/{len(highlights['channels'])}")
 
     payload = {
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "fear_greed": fear_greed,
         "markets": markets,
+        "standings": standings,
         "news": news,
         "highlights": highlights,
     }
