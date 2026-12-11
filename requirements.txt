@@ -3,3 +3,4 @@ yfinance>=1.0.0
 feedparser>=6.0.11
 curl_cffi>=0.10.0
 deep-translator>=1.11.4
+beautifulsoup4>=4.12.3
