@@ -118,7 +118,7 @@
     }
     .macro-val { font-size: 1.18rem; font-weight: 800; margin-top: 2px; direction: ltr; text-align: right; }
 
-    /* Standings & Player Stats Banner inside Sports Cards */
+    /* Standings & Player Stats Banner */
     .standing-box {
       background: linear-gradient(135deg, rgba(14, 165, 233, 0.12), rgba(37, 99, 235, 0.08));
       border: 1px solid rgba(56, 189, 248, 0.32);
@@ -192,7 +192,7 @@
     <div class="header-inner">
       <div class="brand">
         <h1>מרכז הבקרה היומי</h1>
-        <span class="live-pill"><span class="live-dot"></span>עברית משולבת + טבלאות חיות</span>
+        <span class="live-pill"><span class="live-dot"></span>מקורות אמינים + עברית</span>
         <span id="lastUpdated" class="muted">טוען נתונים...</span>
       </div>
       <div class="controls">
@@ -241,7 +241,7 @@
       <div id="marketsGrid" class="grid-4"></div>
 
       <div class="section-title">
-        <span>כותרות מאקרו ושוק ההון (ישראל + עולם מתורגם לעברית)</span>
+        <span>כותרות מאקרו ושוק ההון (מקורות מאומתים בלבד · עברית)</span>
       </div>
       <div id="marketsNewsGrid" class="grid-3"></div>
     </section>
@@ -249,7 +249,7 @@
     <!-- SPORTS -->
     <section id="block-sports" class="block">
       <div class="section-title">
-        <span>ספורט — טבלאות, מאזנים, אבדיה, חדשות ותקצירי יוטיוב</span>
+        <span>ספורט — טבלאות עדכניות, מאזנים, אבדיה ותקצירי יוטיוב</span>
         <div class="sub-tabs">
           <button class="sub-tab active" data-sfilter="all" onclick="filterSports('all')">הכול (10)</button>
           <button class="sub-tab" data-sfilter="football" onclick="filterSports('football')">כדורגל (7)</button>
@@ -262,7 +262,7 @@
     <!-- MUSIC -->
     <section id="block-music" class="block">
       <div class="section-title">
-        <span>מוזיקה — אדל, לנה דל ריי ובילי אייליש (בעברית)</span>
+        <span>מוזיקה — אדל, לנה דל ריי ובילי אייליש (כתבות ממוקדות בכותרת בלבד)</span>
       </div>
       <div id="musicGrid" class="grid-3"></div>
     </section>
@@ -321,7 +321,7 @@
       const hrs = Math.round(mins / 60);
       if (hrs < 24) return `לפני ${hrs} שע׳`;
       const days = Math.round(hrs / 24);
-      return days <= 14 ? `לפני ${days} ימים` : d.toLocaleDateString('he-IL');
+      return days <= 21 ? `לפני ${days} ימים` : d.toLocaleDateString('he-IL');
     }
 
     function setView(v) {
@@ -357,15 +357,15 @@
 
     function newsListHtml(items) {
       if (!items || !items.length) {
-        return `<div class="muted">אין כתבות חדשות בטווח הזמן</div>`;
+        return `<div class="muted">לא נמצאו כתבות רלוונטיות ממקורות מאומתים בטווח הזמן</div>`;
       }
       return `<ul class="news-list">${items.map(it => `
         <li class="news-item">
-          <a href="${esc(it.link)}" target="_blank" rel="noopener">${esc(it.title)}</a>
+          <a href="${esc(it.link)}" target="_blank" rel="noopener" title="${esc(it.title_orig || it.title)}">${esc(it.title)}</a>
           <div class="news-meta">
             <span>
               ${esc(it.source)}
-              ${it.translated ? `<span class="badge tr" style="margin-right:4px;">מתורגם</span>` : `<span class="badge live" style="margin-right:4px;">ישראל</span>`}
+              ${it.translated ? `<span class="badge tr" style="margin-right:4px;">מתורגם</span>` : (it.lang === 'he' ? `<span class="badge live" style="margin-right:4px;">ישראל</span>` : '')}
             </span>
             <span>${esc(fmtRel(it.published_iso))}</span>
           </div>
@@ -575,20 +575,22 @@
 
     function renderDiagnostics(d) {
       const stCount = Object.keys(d.standings || {}).length;
+      const tr = d.translation || {};
       const rows = [
         { name: 'עדכון ענן אחרון (GitHub Actions)', ok: Boolean(d.generated_at), detail: `${fmtClock(d.generated_at)} (${fmtRel(d.generated_at)})` },
+        { name: 'תרגום כותרות לעברית', ok: (tr.translated || 0) > 0 || (tr.total_en || 0) === 0, detail: `תורגמו ${tr.translated ?? 0}/${tr.total_en ?? 0} כותרות באנגלית · מנוע: ${tr.method === 'gemini_api' ? 'Gemini AI (עיתונאי)' : 'Google/MyMemory Fallback'}` },
         { name: 'CNN Fear & Greed', ok: d.fear_greed?.ok, detail: d.fear_greed?.ok ? `ציון ${d.fear_greed.score} (${d.fear_greed.rating_he})` : (d.fear_greed?.error || 'שגיאה') },
         { name: 'שווקים ומאקרו', ok: d.markets?.ok, detail: `${d.markets.assets.filter(a=>a.ok).length}/${d.markets.assets.length} נכסים · Finnhub: ${d.markets.finnhub_enabled ? 'פעיל' : 'Yahoo/StockAnalysis'}` },
-        { name: 'טבלאות ספורט וממוצעי אבדיה (ESPN + EuroLeague)', ok: stCount > 0, detail: `${stCount}/10 קבוצות עם נתוני טבלה` },
-        { name: 'חדשות שוק ההון (ישראל + עולם מתורגם)', ok: d.news?.markets?.ok, detail: `${d.news.markets.topics.filter(t=>t.ok).length}/${d.news.markets.topics.length} נושאים` },
-        { name: 'חדשות ספורט (ישראל + עולם מתורגם)', ok: d.news?.football?.ok && d.news?.basketball?.ok, detail: `${(d.news.football.topics.filter(t=>t.ok).length + d.news.basketball.topics.filter(t=>t.ok).length)}/10 קבוצות` },
+        { name: 'טבלאות ספורט וממוצעי אבדיה (FOX + ESPN + EuroLeague)', ok: stCount > 0, detail: `${stCount}/10 קבוצות עם נתוני טבלה` },
+        { name: 'חדשות שוק ההון (מקורות מאומתים בלבד)', ok: d.news?.markets?.ok, detail: `${d.news.markets.topics.filter(t=>t.ok).length}/${d.news.markets.topics.length} נושאים` },
+        { name: 'חדשות ספורט (מקורות מאומתים בלבד)', ok: d.news?.football?.ok && d.news?.basketball?.ok, detail: `${(d.news.football.topics.filter(t=>t.ok).length + d.news.basketball.topics.filter(t=>t.ok).length)}/10 קבוצות` },
         { name: 'תקצירי ספורט (YouTube Official RSS)', ok: d.highlights?.ok, detail: `${d.highlights.channels.filter(c=>c.ok).length}/${d.highlights.channels.length} ערוצים` },
-        { name: 'חדשות מוזיקה (ישראל + עולם מתורגם)', ok: d.news?.music?.ok, detail: `${d.news.music.topics.filter(t=>t.ok).length}/${d.news.music.topics.length} אמניות` },
+        { name: 'חדשות מוזיקה (סינון כותרת + מקורות מאומתים)', ok: d.news?.music?.ok, detail: `${d.news.music.topics.filter(t=>t.ok).length}/${d.news.music.topics.length} אמניות` },
       ];
       document.getElementById('diagnosticsBox').innerHTML = rows.map(r => `
         <div class="news-item" style="flex-direction:row; justify-content:space-between; align-items:center;">
           <div><strong>${esc(r.name)}</strong><div class="muted">${esc(r.detail)}</div></div>
-          <span class="badge ${r.ok ? 'live' : 'err'}">${r.ok ? 'תקין' : 'שגיאה'}</span>
+          <span class="badge ${r.ok ? 'live' : 'err'}">${r.ok ? 'תקין' : 'בדיקה'}</span>
         </div>
       `).join('');
     }
