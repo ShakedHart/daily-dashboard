@@ -2,8 +2,7 @@ name: עדכון ופריסת הדשבורד היומי
 
 on:
   schedule:
-    # 5 ריצות יומיות בשעות מפתח (UTC) עם דקה לא עגולה למניעת עומס בשרתי GitHub:
-    # 07:23, 13:23, 17:23, 21:23, 00:23 שעון ישראל (חורף)
+    # 5 ריצות יומיות בשעות מפתח (UTC): 07:23, 13:23, 17:23, 21:23, 00:23 שעון ישראל (חורף)
     - cron: '23 5,11,15,19,22 * * *'
   push:
     branches:
@@ -36,6 +35,7 @@ jobs:
       - name: Fetch live data and build site
         env:
           FINNHUB_API_KEY: ${{ secrets.FINNHUB_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           mkdir -p _site
           cp index.html _site/index.html
